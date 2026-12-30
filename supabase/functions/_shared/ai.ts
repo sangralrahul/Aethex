@@ -70,7 +70,7 @@ export const TRUSTED_MEDICAL_DOMAINS = [
 ];
 
 export type Effort = "low" | "medium" | "high";
-export interface Source { n: number; url: string; title: string }
+export interface Source { n: number; url: string; title: string; /** The passages Claude quoted from this source, for the safety review. */ quotes?: string[] }
 
 type Msg = { role: "system" | "user" | "assistant"; content: unknown };
 
@@ -91,6 +91,8 @@ export type AiResult =
       queries?: string[];
       fallbackReason?: string;
       raw?: unknown;
+      /** Claude stopped at its token limit: the answer is not complete. */
+      truncated?: boolean;
     }
   | { ok: false; status: number; error: string; detail?: string; outage?: ClaudeOutage };
 
@@ -126,6 +128,8 @@ export type CallOpts = {
   onText?: (text: string) => void;
   /** Called when text already streamed should be discarded. */
   onReset?: () => void;
+  /** Names this call in the timing log: draft, review and so on. */
+  stage?: string;
   /** Cancels the request, for example when the browser has gone away. */
   signal?: AbortSignal;
 };
@@ -172,6 +176,9 @@ export function extractClaudeAnswer(blocks: any[]): { text: string; sources: Sou
           byUrl.set(url, n);
           sources.push({ n, url, title: String(c.title || url).slice(0, 200) });
         }
+        const quote = typeof c.cited_text === "string" ? c.cited_text.replace(/\s+/g, " ").trim().slice(0, 500) : "";
+        const src = sources[n - 1];
+        if (quote && !src.quotes?.includes(quote) && (src.quotes?.length ?? 0) < 6) (src.quotes ??= []).push(quote);
         if (!nums.includes(n)) nums.push(n);
       }
       if (nums.length) {
@@ -184,6 +191,8 @@ export function extractClaudeAnswer(blocks: any[]): { text: string; sources: Sou
   return { text: text.trim(), sources, queries };
 }
 
+type Usage = { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number };
+
 /**
  * Read a streamed Claude response (server-sent events) back into content blocks,
  * calling onText for each piece of answer text as it arrives.
@@ -191,13 +200,17 @@ export function extractClaudeAnswer(blocks: any[]): { text: string; sources: Sou
 export async function readClaudeStream(
   resp: Response,
   onText: (text: string) => void,
-): Promise<{ blocks: any[]; stopReason: string; error: string }> {
+): Promise<{ blocks: any[]; stopReason: string; error: string; usage: Usage }> {
   const blocks: any[] = [];
   const partialJson: Record<number, string> = {};
   let stopReason = "";
   let error = "";
+  let usage: Usage = {};
   const handle = (ev: any) => {
     switch (ev?.type) {
+      case "message_start":
+        usage = { ...usage, ...(ev.message?.usage ?? {}) };
+        break;
       case "content_block_start": {
         const b = { ...(ev.content_block ?? {}) };
         if (b.type === "text" && typeof b.text !== "string") b.text = "";
@@ -224,6 +237,7 @@ export async function readClaudeStream(
         }
         break;
       case "message_delta":
+        usage = { ...usage, ...(ev.usage ?? {}) };
         if (ev.delta?.stop_reason) stopReason = String(ev.delta.stop_reason);
         break;
       case "error":
@@ -232,7 +246,7 @@ export async function readClaudeStream(
     }
   };
   const reader = resp.body?.getReader();
-  if (!reader) return { blocks, stopReason, error: "The AI returned no stream." };
+  if (!reader) return { blocks, stopReason, error: "The AI returned no stream.", usage };
   const dec = new TextDecoder();
   let buf = "";
   for (;;) {
@@ -248,7 +262,7 @@ export async function readClaudeStream(
       try { handle(JSON.parse(data)); } catch { /* not JSON: ignore */ }
     }
   }
-  return { blocks: blocks.filter(Boolean), stopReason, error };
+  return { blocks: blocks.filter(Boolean), stopReason, error, usage };
 }
 
 async function callClaude(apiKey: string, opts: CallOpts): Promise<AiResult> {
@@ -296,6 +310,13 @@ async function callClaude(apiKey: string, opts: CallOpts): Promise<AiResult> {
   const streaming = typeof opts.onText === "function";
   if (streaming) body.stream = true;
   const collected: any[] = [];
+  let truncated = false;
+  // Stage timings and token use, one line per call (numbers only, never the text).
+  const began = Date.now();
+  let firstText = 0;
+  let tokensIn = 0;
+  let tokensOut = 0;
+  const onText = opts.onText && ((t: string) => { firstText ||= Date.now() - began; opts.onText!(t); });
   for (let turn = 0; turn < 3; turn++) {
     const resp = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -328,20 +349,26 @@ async function callClaude(apiKey: string, opts: CallOpts): Promise<AiResult> {
     }
     let blocks: any[] = [];
     let stopReason = "";
+    let usage: Usage = {};
     if (streaming) {
-      const r = await readClaudeStream(resp, opts.onText as (t: string) => void);
+      const r = await readClaudeStream(resp, onText as (t: string) => void);
       if (r.error) {
         console.error(`Claude ${model} stream error: ${r.error}`);
         return { ok: false, status: 502, error: "The AI service was interrupted. Please try again.", detail: r.error.slice(0, 400) };
       }
       blocks = r.blocks;
       stopReason = r.stopReason;
+      usage = r.usage;
     } else {
       const data = await resp.json();
       blocks = Array.isArray(data?.content) ? data.content : [];
       stopReason = String(data?.stop_reason ?? "");
+      usage = data?.usage ?? {};
     }
     collected.push(...blocks);
+    tokensIn += usage.input_tokens ?? 0;
+    tokensOut += usage.output_tokens ?? 0;
+    truncated = stopReason === "max_tokens" || stopReason === "pause_turn";
     // Long server-side tool turns can pause; send the partial turn back to continue.
     if (stopReason === "pause_turn") {
       messages.push({ role: "assistant", content: blocks });
@@ -350,6 +377,7 @@ async function callClaude(apiKey: string, opts: CallOpts): Promise<AiResult> {
     break;
   }
 
+  console.log(JSON.stringify({ ev: "ai", stage: opts.stage ?? "other", model, ms: Date.now() - began, firstTextMs: firstText || undefined, tokensIn, tokensOut, truncated }));
   const { text, sources, queries } = extractClaudeAnswer(collected);
   if (!text) return { ok: false, status: 502, error: "The AI returned an empty answer. Please try again." };
   return {
@@ -359,6 +387,7 @@ async function callClaude(apiKey: string, opts: CallOpts): Promise<AiResult> {
     model,
     sources: sources.length ? sources : undefined,
     queries: queries.length ? queries : undefined,
+    ...(truncated ? { truncated } : {}),
   };
 }
 
