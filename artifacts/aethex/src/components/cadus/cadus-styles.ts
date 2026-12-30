@@ -501,6 +501,9 @@ ${FONT_FACES}
 .cx-conf{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border:1px solid var(--line2);border-radius:999px;font-size:11.5px;font-weight:550;color:var(--t2);white-space:nowrap}
 .cx-conf::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok)}
 .cx-conf.moderate::before{background:#F5A524}
+.cx-conf.unverified::before{background:#B42318}
+.cx-rv.none{color:#B42318}
+.cx-prog{margin:12px 16px}.cx-prog a{text-decoration:underline}
 .cx-conf.low::before{background:var(--danger)}
 .cx-a-by{margin-left:auto;padding-left:12px;font-size:11.5px;color:var(--t3);white-space:nowrap}
 .cx-sources{padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}

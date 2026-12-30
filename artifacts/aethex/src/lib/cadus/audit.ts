@@ -21,7 +21,7 @@ export interface AuditEntry {
   /** Display names, e.g. "Cadus Medius 3.1". */
   model: string;
   reviewer?: string;
-  confidence?: "high" | "moderate" | "low";
+  confidence?: "high" | "moderate" | "low" | "unverified";
   /** One short line per correction the review made (at most five). */
   changes: string[];
   sources: number;
@@ -52,7 +52,7 @@ export function cleanAudit(raw: unknown): AuditEntry[] {
       status: STATUSES.includes(e.status) ? e.status : "unreviewed",
       model: str(e.model, 60),
       ...(e.reviewer ? { reviewer: str(e.reviewer, 60) } : {}),
-      ...(["high", "moderate", "low"].includes(e.confidence) ? { confidence: e.confidence } : {}),
+      ...(["high", "moderate", "low", "unverified"].includes(e.confidence) ? { confidence: e.confidence } : {}),
       changes: Array.isArray(e.changes) ? e.changes.filter((c: unknown) => typeof c === "string").slice(0, 5).map((c: string) => str(c, 160)) : [],
       sources: Math.max(0, Math.round(Number(e.sources) || 0)),
       hidden: Math.max(0, Math.round(Number(e.hidden) || 0)),

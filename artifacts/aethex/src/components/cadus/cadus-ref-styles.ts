@@ -61,6 +61,7 @@ export const CADUS_REF_CSS = `
 .cx .md-ev-moderate{--ev:var(--ev-mod)}
 .cx .md-ev-low{--ev:var(--ev-low)}
 .cx .md-ev-expert{--ev:var(--ev-exp)}
+.cx .md-ev-unverified{--ev:#B42318}
 .cx .md-ev-expert::before{background:transparent;box-shadow:inset 0 0 0 1.5px currentColor}
 
 .cx-md .md-dose{margin:8px 0 18px;border:1px solid var(--line2);border-radius:12px;background:var(--surface);overflow:hidden;font-family:var(--sans);font-size:.92em;line-height:1.5}

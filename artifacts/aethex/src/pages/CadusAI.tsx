@@ -549,6 +549,8 @@ import { CADUS_LABS_CSS } from "@/components/cadus/cadus-labs-styles";
 import { EXPLAINS_KEY, RXCHECKS_KEY, SIMS_KEY, WATCH_KEY } from "@/lib/cadus/labs";
 type LookId = (typeof LOOKS)[number]["id"];
 import { CADUS_VERSION, LEGAL_PATH } from "@/lib/cadus/legal";
+import { ProgrammeNotice } from "@/components/cadus/ProgrammeNotice";
+import { withholdRegimens } from "../../../../supabase/functions/_shared/safety";
 import { PLAN_BY_ID, limitsOf, planFor, planOf, priceText, type PlanId } from "@/lib/cadus/plans";
 import type { OnboardingResult } from "@/components/cadus/Onboarding";
 import type { TourStep } from "@/components/cadus/Tour";
@@ -584,11 +586,13 @@ interface SourceRef {
   n: number;
   url: string;
   title: string;
+  /** Passages quoted from the source, for the safety review only. */
+  quotes?: string[];
 }
 
 interface ReviewMeta {
   verdict: "approved" | "corrected";
-  confidence: "high" | "moderate" | "low";
+  confidence: "high" | "moderate" | "low" | "unverified";
   checked: string[];
   changes: string[];
   model?: string;
@@ -1043,7 +1047,15 @@ function relTime(t: number): string {
 const BACKUP_MODEL = "Cadus backup model";
 const providerLabel = (p?: Provider) => (p === "library" ? "Cadus Medical Library" : p === "groq" ? BACKUP_MODEL : MODEL_DEF.medius.name);
 /** The name users see for the model behind an answer. */
+/** The Worker's name for an answer that is the official guideline link, not a drafted regimen. */
+const GUIDELINE_LINK = "guideline-link";
+/** Sources as saved with an answer: the long quoted passages are only needed by the safety review. */
+const slimSources = (list: SourceRef[]) => list.map(({ quotes: _q, ...s }) => s);
+const UNFINISHED_ERROR = "Cadus couldn't finish this answer safely, so it isn't shown. Please try again.";
+const NOT_REVIEWED = "Not reviewed: the safety check didn't finish, so nothing in this answer has been checked. Confirm every drug and dose before relying on it.";
+const REVIEW_OFF = "Not reviewed: safety review is switched off. Confirm every drug and dose before relying on this answer.";
 const modelLabel = (model?: string, provider?: Provider) =>
+  model === GUIDELINE_LINK ? "Official guideline link" :
   provider === "library" ? "Cadus Medical Library"
   : provider === "groq" ? BACKUP_MODEL
   : model?.includes("sonnet") || model?.includes("opus") ? MODEL_DEF.magnus.name : MODEL_DEF.medius.name;
@@ -1061,7 +1073,7 @@ const withSources = (text: string, list?: SourceRef[]) => {
   const src = safeSources(list);
   return src.length ? `${text}\n\nSources:\n${src.map((x) => `[${x.n}] ${x.title} - ${x.url}`).join("\n")}` : text;
 };
-const CONF_LABEL: Record<ReviewMeta["confidence"], string> = { high: "High confidence", moderate: "Moderate confidence", low: "Low confidence" };
+const CONF_LABEL: Record<ReviewMeta["confidence"], string> = { high: "High confidence", moderate: "Moderate confidence", low: "Low confidence", unverified: "Not verified" };
 /** "8 s" or "1 min 12 s": how long an answer took. */
 const fmtTook = (ms?: number) => {
   if (!ms || ms < 0) return "";
@@ -2332,21 +2344,22 @@ export default function CadusAI() {
           const sources = safeSources(done.sources as SourceRef[] | undefined);
           streamStore.set(content);
           let review: ReviewMeta | undefined;
-          let reviewNote: string | undefined;
-          if (doReview) {
+          let reviewNote: string | undefined = doReview || done.model === GUIDELINE_LINK ? undefined : REVIEW_OFF;
+          if (doReview && done.model !== GUIDELINE_LINK) {
             setPending((p) => (p?.id === reqId ? { ...p, stage: "review" } : p));
             try {
               const rv = await invokeCadus({ action: "review", mode: "research", question: userMsg.content, draft: content, sources, language, ...project, ...tailored, ...(crewBody ? { crew: crewBody } : {}) });
               if (rv?.message) { content = String(rv.message); review = rv.review ?? undefined; }
-              else reviewNote = "The safety review didn't return a result for this report. Check it carefully before relying on it.";
+              else reviewNote = NOT_REVIEWED;
             } catch {
-              reviewNote = "The safety review couldn't run for this report. Check it carefully before relying on it.";
+              reviewNote = NOT_REVIEWED;
             }
           }
+          if (!review && Array.isArray(done.unfinished) && done.unfinished.length) throw new Error(UNFINISHED_ERROR);
           reply = {
             id: uid(), role: "assistant", mode: userMsg.mode, at: Date.now(), content,
             provider: done.provider as Provider | undefined, model: done.model,
-            sources: sources.length ? sources : undefined, review, reviewNote,
+            sources: sources.length ? slimSources(sources) : undefined, review, reviewNote,
             deep: { title: done.title, steps, papers: Number(done.papers) || 0, web: Number(done.web) || 0 },
           };
         } else {
@@ -2393,6 +2406,7 @@ export default function CadusAI() {
               userMsg, hist, reason: String(draft.reason || "credits"), draftBody,
               style: prefs.style, language, instructions: instructions.trim(),
             });
+            if (!roleplay) reply.content = withholdRegimens(reply.content, userMsg.content).text;
           } else {
             if (!draft?.message) throw new Error("Cadus returned an empty answer. Please try again.");
             const sources = refs?.length ? safeSources(refs) : safeSources(draft.sources);
@@ -2400,9 +2414,10 @@ export default function CadusAI() {
             // The finished draft (with citation markers) stays on screen while it is reviewed.
             streamStore.set(content);
             let review: ReviewMeta | undefined;
-            let reviewNote: string | undefined;
+            const linkOnly = draft.model === GUIDELINE_LINK;
+            let reviewNote: string | undefined = doReview || roleplay || linkOnly ? undefined : REVIEW_OFF;
             // Step 2: safety review by a second model
-            if (doReview) {
+            if (doReview && !linkOnly) {
               setPending((p) => (p?.id === reqId ? { ...p, stage: "review" } : p));
               try {
                 const rv = await invokeCadus({
@@ -2426,16 +2441,18 @@ export default function CadusAI() {
                   content = String(rv.message);
                   review = rv.review ?? undefined;
                 } else {
-                  reviewNote = "The safety review didn't return a result for this answer. Check it carefully before relying on it.";
+                  reviewNote = NOT_REVIEWED;
                 }
               } catch {
-                reviewNote = "The safety review couldn't run for this answer. Check it carefully before relying on it.";
+                reviewNote = NOT_REVIEWED;
               }
             }
+            // An unfinished draft is never final, unless the review has rewritten it.
+            if (!review && Array.isArray(draft.unfinished) && draft.unfinished.length) throw new Error(UNFINISHED_ERROR);
             reply = {
               id: uid(), role: "assistant", mode: userMsg.mode, at: Date.now(), content,
               provider: draft.provider, model: draft.model,
-              sources: sources.length ? sources : undefined,
+              sources: sources.length ? slimSources(sources) : undefined,
               queries: Array.isArray(draft.queries) && draft.queries.length ? draft.queries : undefined,
               review, reviewNote,
               ...(inst?.titles.length ? { protocols: inst.titles } : {}),
@@ -5650,6 +5667,7 @@ export default function CadusAI() {
           {v.review && (
             <span className="cx-rv"><ShieldCheck size={13} /> Safety-reviewed{v.review.changes.length ? ` · ${v.review.changes.length} correction${v.review.changes.length > 1 ? "s" : ""}` : ""}</span>
           )}
+          {!v.review && v.reviewNote && !m.error && <span className="cx-rv none"><ShieldAlert size={13} /> Not reviewed</span>}
           {v.review && <span className={`cx-conf ${v.review.confidence}`}>{CONF_LABEL[v.review.confidence]}</span>}
           {v.protocols?.length ? (
             <span className="cx-instchip" title={`Your institution's protocols went with this question: ${v.protocols.join("; ")}`}>
@@ -6937,6 +6955,7 @@ export default function CadusAI() {
             setAtBottom(near);
           }}
         >
+          <ProgrammeNotice view={view} />
           <Suspense fallback={lazyFallback}>{view === "calculators" ? (
             <ClinicalCalculators
               key={toolsInit.key}

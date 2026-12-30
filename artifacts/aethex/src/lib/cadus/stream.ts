@@ -8,6 +8,8 @@
  */
 
 export interface StreamDone {
+  /** Why the draft is not a finished answer (cut off, a self-correction); empty when it is fine. */
+  unfinished?: string[];
   message?: string;
   provider?: string;
   model?: string;

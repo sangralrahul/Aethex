@@ -6,21 +6,23 @@
  * lift an answer's "Key points" up to sit under its bottom line.
  */
 
-export type EvidenceLevel = "high" | "moderate" | "low" | "expert";
+export type EvidenceLevel = "high" | "moderate" | "low" | "expert" | "unverified";
 
 export const EVIDENCE: Record<EvidenceLevel, { label: string; desc: string }> = {
   high: { label: "High certainty", desc: "Consistent evidence from randomised trials or systematic reviews, reflected in major guidelines." },
   moderate: { label: "Moderate certainty", desc: "Good evidence with some limitations; further research could change the estimate." },
   low: { label: "Low certainty", desc: "Limited or inconsistent evidence, such as observational studies or small trials." },
   expert: { label: "Expert opinion", desc: "Consensus or expert opinion without strong trial evidence." },
+  unverified: { label: "Not verified", desc: "No retrieved source supports this statement. Check it before you act on it." },
 };
 
 /** {{evidence:high}}, with some tolerance for spacing and case. */
-export const EVIDENCE_TAG = /\{\{\s*evidence\s*:\s*(high|moderate|low|expert)\s*\}\}/gi;
+export const EVIDENCE_TAG = /\{\{\s*evidence\s*:\s*(high|moderate|low|expert|unverified)\s*\}\}/gi;
 
 /** The plain-text form of a tag, for copying, speech, PDF and Word. */
 export function evidenceText(level: string): string {
   const l = level.toLowerCase() as EvidenceLevel;
+  if (l === "unverified") return "(not verified)";
   return l === "expert" ? "(expert opinion)" : `(${l}-certainty evidence)`;
 }
 

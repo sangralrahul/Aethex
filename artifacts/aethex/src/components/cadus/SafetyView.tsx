@@ -72,11 +72,11 @@ export default function SafetyView({ stats, reviewOn, onTurnOnReview, calcCount,
             <p>The review checked the answer and lists every change it made under “Safety review details”.</p>
           </div>
           <div>
-            <span className="cx-sf-chips"><span className="cx-conf high">High confidence</span><span className="cx-conf moderate">Moderate</span><span className="cx-conf low">Low</span></span>
-            <p>High: established standard of care and enough detail. Moderate: some uncertainty or missing details. Low: weak evidence or not enough information to answer safely.</p>
+            <span className="cx-sf-chips"><span className="cx-conf high">High confidence</span><span className="cx-conf moderate">Moderate</span><span className="cx-conf low">Low</span><span className="cx-conf unverified">Not verified</span></span>
+            <p>Worked out from the sources the answer cites, not chosen by the AI. High: a current guideline that a clinician has approved in Cadus supports it. Moderate: a source supports it, but its edition hasn't been confirmed. Not verified: no source was retrieved.</p>
           </div>
           <div>
-            <span className="cx-sf-chips">{(["high", "moderate", "low", "expert"] as const).map((l) => <span key={l} className={`md-ev md-ev-${l}`}>{EVIDENCE[l].label}</span>)}</span>
+            <span className="cx-sf-chips">{(["high", "moderate", "low", "expert", "unverified"] as const).map((l) => <span key={l} className={`md-ev md-ev-${l}`}>{EVIDENCE[l].label}</span>)}</span>
             <p>On key recommendations: how certain the evidence behind them is, from consistent trials and guidelines down to expert opinion.</p>
           </div>
           <div>

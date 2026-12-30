@@ -60,6 +60,8 @@ const COPY_BTN = (what: string) =>
   `<button type="button" class="md-copy" data-copy="${what}" aria-label="Copy ${what}">Copy</button>`;
 
 export function renderMarkdown(md: string, opts: RenderOptions = {}, nested = false): string {
+  // An answer that cites nothing can't be certain, whatever its labels say (older saved answers included).
+  if (!nested && !opts.cites) md = md.replace(EVIDENCE_TAG, "{{evidence:unverified}}");
   const lines = md.replace(/\r\n/g, "\n").split("\n");
   const out: string[] = [];
   let i = 0;
