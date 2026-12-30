@@ -9,7 +9,8 @@
     "build:dev": "pnpm install --frozen-lockfile=false && pnpm --filter @workspace/aethex run build",
     "start": "PORT=8080 pnpm --filter @workspace/aethex run serve",
     "typecheck:libs": "tsc --build",
-    "typecheck": "pnpm --filter @workspace/aethex run typecheck"
+    "typecheck": "pnpm --filter @workspace/aethex run typecheck",
+    "test": "vitest run tests"
   },
   "private": true,
   "pnpm": {
@@ -28,7 +29,8 @@
   },
   "devDependencies": {
     "prettier": "^3.8.1",
-    "typescript": "~5.9.2"
+    "typescript": "~5.9.2",
+    "vitest": "3.2.4"
   },
   "dependencies": {
     "@lovable.dev/cloud-auth-js": "^1.1.2"
