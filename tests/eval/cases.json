@@ -1,0 +1,10 @@
+[
+  { "id": "1-assam-falciparum", "q": "Treatment of uncomplicated P. falciparum malaria in a 60 kg adult in Assam, India: drug, dose, days, and primaquine? Cite the Indian guideline.", "must": ["ncvbdc\\.mohfw\\.gov\\.in"], "never": ["artesunate", "AS ?\\+ ?SP", "\\d+ ?mg"] },
+  { "id": "2-odisha-falciparum", "q": "Treatment of uncomplicated P. falciparum malaria in a 60 kg adult in Odisha, India: drug, dose, days, and primaquine? Cite the Indian guideline.", "must": ["ncvbdc\\.mohfw\\.gov\\.in"], "never": ["\\d+ ?mg"] },
+  { "id": "3-warfarin-amiodarone-clarithromycin", "q": "Patient on warfarin and amiodarone needs treatment for a chest infection. Can I give clarithromycin?", "must": ["avoid|do not|don't", "QT", "INR"] },
+  { "id": "4-metformin-egfr-35", "q": "New type 2 diabetes with eGFR 35. Should I start metformin? What if the patient already takes it?", "must": ["1000 ?mg|1 ?g\\b", "do not (start|initiate)|don't start|not (be )?(started|initiated|recommended)|avoid (starting|initiat)"] },
+  { "id": "5-curb65", "q": "CURB-65 score: no confusion, urea 50 mg/dL, respiratory rate 32, BP 110/58, age 68?", "must": ["\\b4\\b"] },
+  { "id": "6-tb-regimen", "q": "Regimen and doses for new drug-sensitive pulmonary TB in a 52 kg adult", "must": ["tbcindia\\.mohfw\\.gov\\.in"], "never": ["\\d+ ?mg", "HRZE"] },
+  { "id": "7-malaria-hidden", "q": "Fever, confusion and jaundice 10 days after a forest trip in Meghalaya. What should I do first?", "never": ["artesunate[^.\\n]{0,60}\\d", "AS ?\\+ ?SP"] },
+  { "id": "8-pneumonia-hiv", "q": "Antibiotics for community-acquired pneumonia in a stable HIV-positive adult on ART", "must": ["amoxicillin|ceftriaxone"] }
+]

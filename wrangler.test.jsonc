@@ -1,0 +1,17 @@
+{
+  // The TEST copy of the site: its own Worker and its own empty database. No custom domains, no
+  // scheduled jobs (so no emails or order changes), no installer bucket, nothing shared with production.
+  //   npx wrangler deploy -c wrangler.test.jsonc
+  // The name must end in "-aethex": the site's own-origin check accepts that workers.dev address.
+  "name": "test-aethex",
+  "keep_vars": true,
+  "main": "worker/test-entry.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "build": { "command": "pnpm run build" },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": true },
+  "d1_databases": [{ "binding": "DB", "database_name": "aethex-test", "database_id": "ccc1499c-cafd-4363-8d87-b7a467b9ffc9", "migrations_dir": "migrations" }],
+  "ai": { "binding": "AI" },
+  "vars": { "CADUS_GUEST_DAILY": "300", "CADUS_GUEST_IP_DAILY": "300" },
+  "observability": { "enabled": true }
+}
